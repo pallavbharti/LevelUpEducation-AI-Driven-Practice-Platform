@@ -1,0 +1,127 @@
+// ─── LevelUpEducation Database Schema ─────────────────────────────────
+// PostgreSQL + Prisma ORM
+// Run `npx prisma migrate dev` to apply changes
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Authentication ─────────────────────────────────────────
+
+enum Role {
+  STUDENT
+  ADMIN
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String   // bcrypt hashed (empty for OAuth users)
+  name      String
+  role      Role     @default(STUDENT)
+  githubId  String?  @unique @map("github_id") // GitHub OAuth ID
+  avatarUrl String?  @map("avatar_url") // Profile picture URL
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  progress       UserProgress[]
+  refreshTokens  RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(cuid())
+  token     String   @unique
+  userId    String   @map("user_id")
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+// ─── Educational Content ────────────────────────────────────
+
+model Module {
+  id        String   @id @default(cuid())
+  name      String   // e.g., "Basics", "Intermediate"
+  className String   @map("class_name") // e.g., "btech", "class-9-10"
+  subject   String   // e.g., "coding", "maths", "science"
+  language  String   @default("") // e.g., "cpp", "python" (empty for non-coding)
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  topics Topic[]
+
+  @@unique([className, subject, language, name])
+  @@map("modules")
+}
+
+model Topic {
+  id        String   @id @default(cuid())
+  name      String   // e.g., "Variables", "Data Types"
+  moduleId  String   @map("module_id")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  module    Module         @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  questions Question[]
+  progress  UserProgress[]
+
+  @@unique([moduleId, name])
+  @@map("topics")
+}
+
+// ─── Question Cache ─────────────────────────────────────────
+
+model Question {
+  id         String   @id @default(cuid())
+  topicId    String   @map("topic_id")
+  question   String
+  answer     String
+  steps      Json     // string[]
+  difficulty String   // "Easy", "Medium", "Hard"
+  tags       Json?    // string[]
+  options    Json?    // string[] (for MCQ)
+  questionType String @default("Mixed") @map("question_type")
+  source     String   @default("AI") // "AI" or "MANUAL"
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  // Relations
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@index([topicId, difficulty])
+  @@map("questions")
+}
+
+// ─── User Progress Tracking ─────────────────────────────────
+
+model UserProgress {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  topicId     String   @map("topic_id")
+  questionsAttempted Int @default(0) @map("questions_attempted")
+  questionsCorrect  Int @default(0) @map("questions_correct")
+  lastAttemptAt DateTime? @map("last_attempt_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  // Relations
+  user  User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  topic Topic @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, topicId])
+  @@map("user_progress")
+}
